@@ -19,7 +19,7 @@ Fixing this took from October 12 to October 23, a dozen or so PRs, and several c
 
 The current approach computes two things from the same time: where each comment is right now, and which comments should be on screen right now. That time comes directly from the player's own clock, `AVPlayerItem.timebase`, with one added restriction: during forward playback, it is not allowed to move backward. The danmaku side also no longer uses thresholds to guess whether the user is seeking.
 
-All numbers in this post come from probes on my own machine (macOS 27, Apple Silicon). Results differ a lot between wired or built-in output and Bluetooth AirPods, so I list them separately where it matters. None of these changes are in a release yet. The latest version is still 1.3.2, released on October 12.
+All numbers in this post come from probes on my own machine (macOS 27, Apple Silicon). Results differ a lot between wired or built-in output and Bluetooth AirPods, so I list them separately where it matters. These changes shipped in 1.4.0, released on October 23.
 
 ## The danmaku stack and a few concepts
 
@@ -85,7 +85,7 @@ After switching to `AVSynchronizedLayer`, scrolling comments slid backward by 4â
 
 I recorded the moment of pausing with Instruments (Time Profiler + System Trace) and found two blocking periods.
 
-The first came from Live Text (the system feature that recognizes text in a paused frame). `pause()` triggers a KVO callback for the rate, and inside that callback AVKit's frame analysis reads `currentTime` on the main thread. At that moment the player holds a lock for the audio pause handshake, so the main thread waited about 20 ms longer. Turning off `allowsVideoFrameAnalysis` reduced the blocking on pause from about 55 ms to about 35 ms. The danmaku layer covers the video anyway, so selecting text in a paused frame was never usable there.
+The first came from Live Text (the system feature that recognizes text in a paused frame). `pause()` triggers a KVO callback for the rate, and inside that callback AVKit's frame analysis reads `currentTime` on the main thread. At that moment the player holds a lock for the audio pause handshake, so the main thread waited about 20 ms longer. Turning off `allowsVideoFrameAnalysis` reduced the blocking on pause from about 55 ms to about 35 ms. This trade-off was later reversed; see the end of the next section.
 
 The second came from `AwaitIOCycle` in `AudioQueuePause`, which waits for the current round of audio I/O to finish. It also holds a lock.
 
@@ -110,6 +110,8 @@ speed      = rate
 The write uses an explicit `CATransaction` with implicit animations disabled. When the video changes, the clock layer rebinds to the new item's timebase and uses a generation (a number incremented on every rebind) to drop callbacks from the old item. The old timebase keeps posting notifications after the item changes, up to +33 ms later on wired output and +103 ms on Bluetooth.
 
 In the probe, none of 31 pauses moved backward. In the same scenario, `AVSynchronizedLayer` moved back by 3.5â€“7.5 pt.
+
+Once the clock layer no longer depended on the main thread, the roughly 20 ms of blocking from Live Text stopped affecting the danmaku, so Live Text was turned back on. Text in a paused frame can be selected again, at the cost of the main thread waiting about 20 ms longer on each pause.
 
 ### Clock filtering did not stay
 

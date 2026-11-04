@@ -19,7 +19,7 @@ seriesOrder: 3
 
 现在的做法是，每条弹幕此刻在哪、屏上此刻应该有哪些弹幕，都用同一个时间来算。这个时间直接取自播放器自己的时钟 `AVPlayerItem.timebase`，只多加了一条限制：正向播放时，不让它往回走。弹幕这一侧也不再用阈值去猜用户是不是在 seek。
 
-文中的数值都来自我自己机器上的探针（macOS 27，Apple Silicon）。有线或内置输出和蓝牙 AirPods 的结果差别很大，涉及时会分开写。这些改动还没有进入正式版，目前最新的版本是 10 月 12 日发布的 1.3.2。
+文中的数值都来自我自己机器上的探针（macOS 27，Apple Silicon）。有线或内置输出和蓝牙 AirPods 的结果差别很大，涉及时会分开写。这些改动随 10 月 23 日发布的 1.4.0 上线。
 
 ## 弹幕栈和几个概念
 
@@ -85,7 +85,7 @@ seek 后能满屏的，只有预计算布局这一类。它们的位置本来就
 
 我用 Instruments（Time Profiler + System Trace）录下了按暂停的那一刻，找到两段阻塞。
 
-第一段和 Live Text（系统在暂停画面上识别文字的功能）有关。`pause()` 内部会触发 rate 的 KVO 回调，AVKit 的画面分析在这个回调里从主线程读取 `currentTime`。而此时播放器正为音频暂停的握手持有一把锁，主线程因此多等了大约 20ms。关闭 `allowsVideoFrameAnalysis` 后，暂停时的阻塞从约 55ms 降到约 35ms。弹幕层覆盖在画面上，暂停帧上的文字选取原本就用不上。
+第一段和 Live Text（系统在暂停画面上识别文字的功能）有关。`pause()` 内部会触发 rate 的 KVO 回调，AVKit 的画面分析在这个回调里从主线程读取 `currentTime`。而此时播放器正为音频暂停的握手持有一把锁，主线程因此多等了大约 20ms。关闭 `allowsVideoFrameAnalysis` 后，暂停时的阻塞从约 55ms 降到约 35ms。这个取舍后来又改了回去，见下一节末尾。
 
 第二段来自 `AudioQueuePause` 的 `AwaitIOCycle`，也就是等待当前这一轮音频 IO 结束，它同样持有锁。
 
@@ -110,6 +110,8 @@ speed      = rate
 写入使用显式的 `CATransaction`，并关闭隐式动画。换视频时，时钟层会换绑到新 item 的 timebase，并用 generation（每次换绑加一的编号）丢弃旧 item 的回调，因为旧 timebase 在换 item 之后还会继续发通知，有线输出下最晚到 +33ms，蓝牙下到 +103ms。
 
 在探针里，31 次暂停全部没有回退；同样的场景下，`AVSynchronizedLayer` 会回退 3.5–7.5pt。
+
+时钟层不经过主线程以后，Live Text 带来的约 20ms 阻塞也就不再影响弹幕，所以后来又打开了实况文本，暂停画面上的文字可以再次选取，代价是每次暂停时主线程多等约 20ms。
 
 ### 时钟滤波没有保留
 
