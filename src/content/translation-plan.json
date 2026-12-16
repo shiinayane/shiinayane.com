@@ -9,6 +9,12 @@
 	],
 	"posts": [
 		{
+			"key": "bilikit-avkit-hover",
+			"source": "zh",
+			"priority": "high",
+			"targets": { "en": "published", "ja": "published" }
+		},
+		{
 			"key": "bilikit-performance-notes",
 			"source": "zh",
 			"priority": "high",

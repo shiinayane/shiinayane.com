@@ -208,14 +208,12 @@ export async function getSeriesPosts(
 	series: string,
 	locale?: Locale,
 ): Promise<SeriesEntry[]> {
-	const allBlogPosts = await getCollection<"posts">("posts", ({ data }) => {
-		const visible = import.meta.env.PROD ? data.draft !== true : true;
-		return (
-			visible &&
-			data.series === series &&
-			(!locale || normalizeLocale(data.lang) === locale)
-		);
-	});
+	const posts = locale ? await getVisiblePosts() : await getRawSortedPosts();
+	const allBlogPosts = posts.filter(
+		(post) =>
+			post.data.series === series &&
+			(!locale || getPostLocale(post) === locale),
+	);
 
 	const sorted = allBlogPosts.sort((a, b) => {
 		const orderA = a.data.seriesOrder ?? Number.POSITIVE_INFINITY;
@@ -227,7 +225,10 @@ export async function getSeriesPosts(
 		);
 	});
 
-	return sorted.map((post) => ({ slug: post.slug, data: post.data }));
+	return sorted.map((post) => ({
+		slug: getPostTranslationKey(post),
+		data: post.data,
+	}));
 }
 
 // Distinct series slugs present across all posts.
