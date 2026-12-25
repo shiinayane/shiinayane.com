@@ -9,6 +9,12 @@
 	],
 	"posts": [
 		{
+			"key": "japan-shukatsu-simulator",
+			"source": "zh",
+			"priority": "low",
+			"targets": { "en": "not-planned", "ja": "not-planned" }
+		},
+		{
 			"key": "bilikit-avkit-hover",
 			"source": "zh",
 			"priority": "high",
